@@ -1,0 +1,32 @@
+{
+    "name": "outlook-assistant",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "pnpm -r --if-present build",
+        "dev": "pnpm -r --parallel --if-present dev",
+        "format": "prettier --list-different --write .",
+        "format:check": "prettier --list-different .",
+        "lint": "eslint .",
+        "typecheck": "pnpm -r --if-present typecheck && tsc -p tsconfig.json"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@types/node": "^26.6.6",
+        "eslint": "^10.15.0",
+        "eslint-config-prettier": "^10.1.8",
+        "eslint-plugin-react-hooks": "^7.0.0",
+        "eslint-plugin-simple-import-sort": "^14.0.0",
+        "eslint-plugin-unicorn": "^80.0.0",
+        "globals": "^17.14.0",
+        "prettier": "^3.10.1",
+        "prettier-plugin-packagejson": "^3.1.0",
+        "prettier-plugin-sort-json": "^4.2.0",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.73.0"
+    },
+    "packageManager": "pnpm@11.2.2",
+    "engines": {
+        "node": ">=24"
+    }
+}
