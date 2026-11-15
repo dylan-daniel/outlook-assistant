@@ -1,0 +1,22 @@
+{
+    "name": "@outlook-assistant/server",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "tsx watch src/index.ts",
+        "typecheck": "tsc -p tsconfig.json"
+    },
+    "dependencies": {
+        "@huggingface/transformers": "^3.7.0",
+        "@lancedb/lancedb": "^0.22.0",
+        "@outlook-assistant/outlook": "workspace:*",
+        "@outlook-assistant/shared": "workspace:*",
+        "dotenv": "^17.2.0",
+        "express": "^5.1.0",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@types/express": "^5.0.3",
+        "tsx": "^4.20.0"
+    }
+}
