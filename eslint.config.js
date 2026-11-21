@@ -7,6 +7,25 @@ import unicorn from "eslint-plugin-unicorn";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
+const namingConvention = [
+    { selector: "default", format: ["camelCase"] },
+    {
+        selector: "variable",
+        format: ["camelCase", "UPPER_CASE"],
+        leadingUnderscore: "allow",
+    },
+    {
+        selector: "parameter",
+        format: ["camelCase"],
+        leadingUnderscore: "allow",
+    },
+    { selector: "typeLike", format: ["PascalCase"] },
+    { selector: "enumMember", format: ["PascalCase", "UPPER_CASE"] },
+    { selector: "objectLiteralProperty", format: null },
+    { selector: "typeProperty", format: null },
+    { selector: "import", format: null },
+];
+
 export default defineConfig(
     {
         ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**", ".data/"],
@@ -31,25 +50,7 @@ export default defineConfig(
                 "error",
                 { restrictDefaultExports: { direct: true, named: true, defaultFrom: true } },
             ],
-            "@typescript-eslint/naming-convention": [
-                "error",
-                { selector: "default", format: ["camelCase"] },
-                {
-                    selector: "variable",
-                    format: ["camelCase", "UPPER_CASE"],
-                    leadingUnderscore: "allow",
-                },
-                {
-                    selector: "parameter",
-                    format: ["camelCase"],
-                    leadingUnderscore: "allow",
-                },
-                { selector: "typeLike", format: ["PascalCase"] },
-                { selector: "enumMember", format: ["PascalCase", "UPPER_CASE"] },
-                { selector: "objectLiteralProperty", format: null },
-                { selector: "typeProperty", format: null },
-                { selector: "import", format: null },
-            ],
+            "@typescript-eslint/naming-convention": ["error", ...namingConvention],
         },
     },
     {
@@ -60,6 +61,14 @@ export default defineConfig(
         files: ["apps/web/**"],
         extends: [reactHooks.configs.flat.recommended],
         languageOptions: { globals: globals.browser },
+        rules: {
+            // React components are PascalCase functions.
+            "@typescript-eslint/naming-convention": [
+                "error",
+                ...namingConvention,
+                { selector: "function", format: ["camelCase", "PascalCase"] },
+            ],
+        },
     },
     prettier,
 );
