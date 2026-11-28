@@ -8,7 +8,11 @@ const repoRoot = path.resolve(import.meta.dirname, "../../..");
 loadDotenv({ path: path.join(repoRoot, ".env"), quiet: true });
 
 const envSchema = z.object({
-    ANTHROPIC_API_KEY: z.string().min(1).optional(),
+    // A blank value (`ANTHROPIC_API_KEY=`) counts as not set.
+    ANTHROPIC_API_KEY: z
+        .string()
+        .transform((value) => (value.trim() === "" ? undefined : value.trim()))
+        .optional(),
     ANTHROPIC_MODEL: z.string().min(1).default("claude-haiku-5-5"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(8000),
 });

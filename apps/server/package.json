@@ -4,18 +4,25 @@
     "type": "module",
     "scripts": {
         "dev": "tsx watch src/index.ts",
+        "start": "tsx src/index.ts",
         "typecheck": "tsc -p tsconfig.json"
     },
     "dependencies": {
         "@huggingface/transformers": "^3.7.0",
         "@lancedb/lancedb": "^0.22.0",
+        "@langchain/anthropic": "^1.6.7",
+        "@langchain/core": "^1.5.2",
+        "@langchain/langgraph": "^1.7.7",
+        "@langchain/langgraph-checkpoint-sqlite": "^1.1.1",
         "@outlook-assistant/outlook": "workspace:*",
         "@outlook-assistant/shared": "workspace:*",
+        "better-sqlite3": "^12.11.1",
         "dotenv": "^17.2.0",
         "express": "^5.1.0",
         "zod": "^4.6.7"
     },
     "devDependencies": {
+        "@types/better-sqlite3": "^9.6.0",
         "@types/express": "^5.0.3",
         "tsx": "^4.20.0"
     }
