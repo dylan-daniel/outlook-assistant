@@ -69,6 +69,8 @@ export interface MailClient {
     listFolders(): Promise<MailFolder[]>;
     listMessages(folder: string, options?: ListMessagesOptions): Promise<MailMessage[]>;
     getMessage(id: string): Promise<MailMessage>;
+    /** Every message of one conversation across all folders, oldest first; empty if unknown. */
+    getThread(threadId: string): Promise<MailMessage[]>;
 }
 
 function smtpCandidate(value: string | null | undefined): string | null {
@@ -182,6 +184,27 @@ class OwaMailClient implements MailClient {
             throw new OwaError(`Message not found: ${id}`, "ErrorItemNotFound");
         }
         return message;
+    }
+
+    async getThread(threadId: string): Promise<MailMessage[]> {
+        const response = await this.transport.call(
+            "GetConversationItems",
+            getConversationProperties(
+                [threadId],
+                ["ItemParentId", "DateTimeReceived"],
+                OWA_MAX_ITEMS_PER_REQUEST,
+            ),
+        );
+        const ids: string[] = [];
+        for (const item of responseItems(response, "GetConversationItems", true)) {
+            for (const node of item.Conversation?.ConversationNodes ?? []) {
+                for (const rawItem of node.Items ?? []) {
+                    ids.push(parseOwa(messageSchema, rawItem, "message").ItemId.Id);
+                }
+            }
+        }
+        const messages = await this.fetchMessages([...new Set(ids)]);
+        return messages.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
     }
 
     private async fetchMessages(ids: readonly string[]): Promise<MailMessage[]> {

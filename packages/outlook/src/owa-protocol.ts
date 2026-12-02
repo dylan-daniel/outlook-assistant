@@ -30,6 +30,7 @@ const FOLDER_FIELDS = [
 ];
 const ITEM_FIELDS = [
     "ItemParentId",
+    "Subject",
     "Preview",
     "From",
     "Sender",
