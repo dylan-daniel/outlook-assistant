@@ -82,19 +82,25 @@ export function App() {
         }
         let cancelled = false;
         async function load() {
-            try {
-                const [nextMailbox, nextSessions] = await Promise.all([
-                    api.mailbox(),
-                    api.sessions(),
-                ]);
-                if (!cancelled) {
-                    setMailbox(nextMailbox);
-                    setSessions(nextSessions);
-                }
-            } catch (caught) {
-                if (!cancelled) {
-                    setError(messageOf(caught));
-                }
+            // History comes from local storage, so a mailbox error must not hide it.
+            const [mailboxResult, sessionsResult] = await Promise.allSettled([
+                api.mailbox(),
+                api.sessions(),
+            ]);
+            if (cancelled) {
+                return;
+            }
+            if (sessionsResult.status === "fulfilled") {
+                setSessions(sessionsResult.value);
+            }
+            if (mailboxResult.status === "fulfilled") {
+                setMailbox(mailboxResult.value);
+            }
+            const failed = [mailboxResult, sessionsResult].find(
+                (result) => result.status === "rejected",
+            );
+            if (failed !== undefined) {
+                setError(messageOf(failed.reason));
             }
         }
         void load();
