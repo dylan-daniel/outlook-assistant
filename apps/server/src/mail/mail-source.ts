@@ -56,6 +56,7 @@ function topCounts(values: readonly string[], size: number): [string, number][] 
  */
 export class MailSource {
     private readonly cache = new Map<string, CacheEntry>();
+    private readonly pending = new Map<string, Promise<MailMessage[]>>();
     private folders: { fetchedAt: number; list: MailFolder[] } | undefined;
 
     constructor(
@@ -71,6 +72,7 @@ export class MailSource {
     /** Drops cached folders and messages so the next call reads the mailbox again. */
     invalidate(): void {
         this.cache.clear();
+        this.pending.clear();
         this.folders = undefined;
     }
 
@@ -118,7 +120,10 @@ export class MailSource {
 
     /** Every message of a conversation, oldest first. */
     async thread(threadId: string): Promise<MailMessage[]> {
-        const found = (await this.messages()).filter((message) => message.threadId === threadId);
+        let found = (await this.messages()).filter((message) => message.threadId === threadId);
+        if (found.length === 0) {
+            found = await this.client.getThread(threadId);
+        }
         if (found.length === 0) {
             throw new AppError(
                 `No thread with id '${threadId}'. Use a threadId from a search.`,
@@ -192,10 +197,21 @@ export class MailSource {
         if (cached !== undefined && now - cached.fetchedAt <= CACHE_TTL_MS) {
             return cached.messages;
         }
-        const messages = await this.client.listMessages(name, {
-            limit: MAX_MESSAGES_PER_FOLDER,
-        });
-        this.cache.set(name, { fetchedAt: now, messages });
-        return messages;
+        // Concurrent callers share one request so parallel tool calls do not flood the server.
+        const running = this.pending.get(name);
+        if (running !== undefined) {
+            return running;
+        }
+        const load = this.client
+            .listMessages(name, { limit: MAX_MESSAGES_PER_FOLDER })
+            .then((messages) => {
+                this.cache.set(name, { fetchedAt: now, messages });
+                return messages;
+            })
+            .finally(() => {
+                this.pending.delete(name);
+            });
+        this.pending.set(name, load);
+        return load;
     }
 }
