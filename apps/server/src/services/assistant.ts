@@ -103,7 +103,7 @@ export class AssistantService {
     async start(request: string): Promise<Session> {
         const model = this.modelFor(this.deps.model);
         const mail = await this.deps.mail.context();
-        const profile = this.deps.profiles.get();
+        const profile = this.deps.profiles.active();
         const id = randomUUID();
         const systemPrompt = await renderSystemPrompt(profile, {
             now: new Date(),
@@ -121,6 +121,7 @@ export class AssistantService {
                     systemPrompt,
                     title: titleOf(request),
                     createdAt: new Date().toISOString(),
+                    profile,
                 },
                 this.turn(1, "initial", request, userPrompt, outcome),
             );
@@ -143,7 +144,11 @@ export class AssistantService {
         this.busy.add(id);
         try {
             const mail = await this.deps.mail.context();
-            const userPrompt = await renderRefinementPrompt(request, this.deps.profiles.get());
+            const profile = this.deps.sessions.profileOf(id);
+            if (profile === undefined) {
+                throw new AppError("That session no longer exists.", 404);
+            }
+            const userPrompt = await renderRefinementPrompt(request, profile);
             const outcome = await this.run({
                 id,
                 model,

@@ -8,7 +8,7 @@ import { localOnly } from "./http/guards.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createConfigRouter } from "./routes/config.js";
 import { createMailboxRouter } from "./routes/mailbox.js";
-import { createProfileRouter } from "./routes/profile.js";
+import { createProfilesRouter } from "./routes/profiles.js";
 import { createSessionsRouter } from "./routes/sessions.js";
 import type { AssistantService } from "./services/assistant.js";
 import type { AuthService } from "./services/auth.js";
@@ -36,7 +36,7 @@ export function createApp(services: AppServices): Express {
     const api = express.Router();
     api.use(createConfigRouter());
     api.use(createAuthRouter(services.auth, services.mail));
-    api.use(createProfileRouter(services.profiles));
+    api.use(createProfilesRouter(services.profiles));
     api.use(createMailboxRouter(services.mail));
     api.use(createSessionsRouter(services.assistant));
     api.use((_request, response) => {

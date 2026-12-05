@@ -39,6 +39,7 @@ export const sessionSchema = z.object({
     model: z.string(),
     systemPrompt: z.string(),
     title: z.string(),
+    profileLabel: z.string(),
     turns: z.array(turnSchema),
 });
 
@@ -46,6 +47,7 @@ export const sessionSummarySchema = z.object({
     id: z.string(),
     title: z.string(),
     createdAt: z.string(),
+    profileLabel: z.string(),
     turns: z.number().int().nonnegative(),
 });
 

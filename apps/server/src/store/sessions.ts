@@ -1,4 +1,6 @@
 import {
+    type Profile,
+    profileSchema,
     type Session,
     type SessionSummary,
     sessionSummarySchema,
@@ -14,7 +16,10 @@ const sessionRowSchema = z.object({
     model: z.string(),
     systemPrompt: z.string(),
     title: z.string(),
+    profileLabel: z.string(),
 });
+
+const profileRowSchema = z.object({ profileData: z.string() });
 
 const turnRowSchema = z.object({ data: z.string() });
 
@@ -25,6 +30,8 @@ export interface SessionRecord {
     systemPrompt: string;
     title: string;
     createdAt: string;
+    /** The profile the session started with, kept as it was then. */
+    profile: Profile;
 }
 
 /** Sessions and their turns, kept in SQLite. */
@@ -36,10 +43,21 @@ export class SessionStore {
         this.db.transaction(() => {
             this.db
                 .prepare(
-                    `INSERT INTO sessions (id, model, systemPrompt, title, createdAt)
-                     VALUES (@id, @model, @systemPrompt, @title, @createdAt)`,
+                    `INSERT INTO sessions (id, model, systemPrompt, title, createdAt,
+                                           profileId, profileLabel, profileData)
+                     VALUES (@id, @model, @systemPrompt, @title, @createdAt,
+                             @profileId, @profileLabel, @profileData)`,
                 )
-                .run(record);
+                .run({
+                    id: record.id,
+                    model: record.model,
+                    systemPrompt: record.systemPrompt,
+                    title: record.title,
+                    createdAt: record.createdAt,
+                    profileId: record.profile.id,
+                    profileLabel: record.profile.label,
+                    profileData: JSON.stringify(record.profile),
+                });
             this.insertTurn(record.id, firstTurn);
         })();
     }
@@ -53,7 +71,7 @@ export class SessionStore {
         const rows = this.db
             .prepare(
                 `SELECT s.id AS id, s.title AS title, s.createdAt AS createdAt,
-                        COUNT(t.number) AS turns
+                        s.profileLabel AS profileLabel, COUNT(t.number) AS turns
                  FROM sessions s LEFT JOIN turns t ON t.sessionId = s.id
                  GROUP BY s.id
                  ORDER BY s.createdAt DESC, s.rowid DESC`,
@@ -64,7 +82,9 @@ export class SessionStore {
 
     get(id: string): Session | undefined {
         const row = this.db
-            .prepare("SELECT id, model, systemPrompt, title FROM sessions WHERE id = ?")
+            .prepare(
+                "SELECT id, model, systemPrompt, title, profileLabel FROM sessions WHERE id = ?",
+            )
             .get(id);
         if (row === undefined) {
             return undefined;
@@ -74,6 +94,14 @@ export class SessionStore {
             .all(id)
             .map((turn) => turnSchema.parse(JSON.parse(turnRowSchema.parse(turn).data)));
         return { ...sessionRowSchema.parse(row), turns };
+    }
+
+    /** The profile a session started with; undefined when there is no such session. */
+    profileOf(id: string): Profile | undefined {
+        const row = this.db.prepare("SELECT profileData FROM sessions WHERE id = ?").get(id);
+        return row === undefined
+            ? undefined
+            : profileSchema.parse(JSON.parse(profileRowSchema.parse(row).profileData));
     }
 
     /** Removes a session and its turns; false when there was no such session. */
