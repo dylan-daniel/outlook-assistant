@@ -1,51 +1,65 @@
 import type {
     AuthStatus,
     ConfigResponse,
-    MailboxResponse,
     Profile,
+    ProfileInput,
     Session,
     SessionSummary,
 } from "@outlook-assistant/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, isAbort, messageOf } from "./api.js";
+import { ChatSidebar } from "./components/chat-sidebar.js";
+import { ChatView } from "./components/chat-view.js";
 import { LoginPanel } from "./components/login-panel.js";
-import { ProfilePanel } from "./components/profile-panel.js";
-import { ReportView } from "./components/report-view.js";
-import { RequestBox } from "./components/request-box.js";
+import { ProfileSidebar } from "./components/profile-sidebar.js";
+import { TopBar } from "./components/top-bar.js";
 
-const blankProfile: Profile = {
-    name: "",
-    role: "",
-    tone: "professional",
-    reportLength: "standard",
-    importantSenders: [],
-    priorities: "",
-};
+type Panel = "chats" | "profiles";
 
 export function App() {
     const [config, setConfig] = useState<ConfigResponse>();
     const [auth, setAuth] = useState<AuthStatus>();
     const [loginPending, setLoginPending] = useState(false);
-    const [profile, setProfile] = useState<Profile>();
-    const [profileRevision, setProfileRevision] = useState(0);
+    const [profiles, setProfiles] = useState<Profile[]>([]);
+    const [activeProfileId, setActiveProfileId] = useState<string>();
     const [savingProfile, setSavingProfile] = useState(false);
-    const [mailbox, setMailbox] = useState<MailboxResponse>();
     const [sessions, setSessions] = useState<SessionSummary[]>([]);
     const [session, setSession] = useState<Session>();
+    const [pendingText, setPendingText] = useState<string>();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
+    const [submitError, setSubmitError] = useState<string>();
+    const [panel, setPanel] = useState<Panel>();
 
     const signedIn = auth?.state === "signed_in";
     const loginAbort = useRef<AbortController>(undefined);
     const view = useRef(0);
 
+    const refreshProfiles = useCallback(async () => {
+        try {
+            const next = await api.profiles();
+            setProfiles(next.profiles);
+            setActiveProfileId(next.activeId);
+        } catch (caught) {
+            setError(messageOf(caught));
+        }
+    }, []);
+
+    const refreshSessions = useCallback(async () => {
+        try {
+            setSessions(await api.sessions());
+        } catch (caught) {
+            setError(messageOf(caught));
+        }
+    }, []);
+
     useEffect(() => {
         async function load() {
-            const [configResult, authResult, profileResult] = await Promise.allSettled([
+            const [configResult, authResult, profilesResult] = await Promise.allSettled([
                 api.config(),
                 api.authStatus(),
-                api.profile(),
+                api.profiles(),
             ]);
             if (configResult.status === "fulfilled") {
                 setConfig(configResult.value);
@@ -57,23 +71,17 @@ export function App() {
             } else {
                 setError(messageOf(authResult.reason));
             }
-            if (profileResult.status === "fulfilled") {
-                setProfile(profileResult.value);
-                setProfileRevision((value) => value + 1);
+            if (profilesResult.status === "fulfilled") {
+                setProfiles(profilesResult.value.profiles);
+                setActiveProfileId(profilesResult.value.activeId);
+            } else {
+                setError(messageOf(profilesResult.reason));
             }
         }
         void load();
         return () => {
             loginAbort.current?.abort();
         };
-    }, []);
-
-    const refreshSessions = useCallback(async () => {
-        try {
-            setSessions(await api.sessions());
-        } catch (caught) {
-            setError(messageOf(caught));
-        }
     }, []);
 
     useEffect(() => {
@@ -92,9 +100,6 @@ export function App() {
             }
             if (sessionsResult.status === "fulfilled") {
                 setSessions(sessionsResult.value);
-            }
-            if (mailboxResult.status === "fulfilled") {
-                setMailbox(mailboxResult.value);
             }
             const failed = [mailboxResult, sessionsResult].find(
                 (result) => result.status === "rejected",
@@ -143,7 +148,6 @@ export function App() {
         try {
             setAuth(await api.logout());
             view.current += 1;
-            setMailbox(undefined);
             setSession(undefined);
             setSessions([]);
         } catch (caught) {
@@ -151,35 +155,36 @@ export function App() {
         }
     }
 
-    async function saveProfile(next: Profile) {
+    async function saveProfile(id: string | undefined, input: ProfileInput): Promise<boolean> {
         setError(undefined);
         setSavingProfile(true);
         try {
-            setProfile(await api.saveProfile(next));
-            setProfileRevision((value) => value + 1);
+            await (id === undefined ? api.createProfile(input) : api.updateProfile(id, input));
+            await refreshProfiles();
+            return true;
         } catch (caught) {
             setError(messageOf(caught));
+            return false;
         } finally {
             setSavingProfile(false);
         }
     }
 
-    async function resetProfile() {
+    async function changeProfiles(action: () => Promise<unknown>) {
         setError(undefined);
-        setSavingProfile(true);
         try {
-            setProfile(await api.resetProfile());
-            setProfileRevision((value) => value + 1);
+            await action();
         } catch (caught) {
             setError(messageOf(caught));
-        } finally {
-            setSavingProfile(false);
         }
+        await refreshProfiles();
     }
 
     async function submit(text: string): Promise<boolean> {
         setError(undefined);
+        setSubmitError(undefined);
         setBusy(true);
+        setPendingText(text);
         const token = view.current;
         try {
             const next = session
@@ -191,15 +196,18 @@ export function App() {
             await refreshSessions();
             return true;
         } catch (caught) {
-            setError(messageOf(caught));
+            setSubmitError(messageOf(caught));
             return false;
         } finally {
+            setPendingText(undefined);
             setBusy(false);
         }
     }
 
     async function openSession(id: string) {
         setError(undefined);
+        setSubmitError(undefined);
+        setPanel(undefined);
         view.current += 1;
         const token = view.current;
         try {
@@ -212,13 +220,19 @@ export function App() {
         }
     }
 
+    function newChat() {
+        view.current += 1;
+        setSession(undefined);
+        setSubmitError(undefined);
+        setPanel(undefined);
+    }
+
     async function removeSession(id: string) {
         setError(undefined);
         try {
             await api.deleteSession(id);
             if (session?.id === id) {
-                view.current += 1;
-                setSession(undefined);
+                newChat();
             }
             await refreshSessions();
         } catch (caught) {
@@ -226,122 +240,93 @@ export function App() {
         }
     }
 
+    const activeProfile = profiles.find((profile) => profile.id === activeProfileId);
+
     return (
         <div className="app">
-            <header className="app-header">
-                <div>
-                    <h1>Outlook Assistant</h1>
-                    {config ? <span className="muted small">Model: {config.model}</span> : null}
-                </div>
-                {signedIn && mailbox ? (
-                    <ul className="folders">
-                        {mailbox.folders.map((folder) => (
-                            <li key={folder.name}>
-                                <strong>{folder.name}</strong>
-                                <span>
-                                    {folder.total} total · {folder.unread} unread
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                ) : null}
-            </header>
-
-            <LoginPanel
+            <TopBar
                 auth={auth}
-                pending={loginPending}
-                onLogin={() => void login()}
-                onCancel={cancelLogin}
                 onLogout={() => void logout()}
+                onTogglePanel={(next) => {
+                    setPanel((current) => (current === next ? undefined : next));
+                }}
             />
 
             {error ? (
                 <div className="banner" role="alert">
-                    {error}
+                    <span>{error}</span>
+                    <button
+                        type="button"
+                        className="ghost icon-button"
+                        aria-label="Dismiss"
+                        onClick={() => {
+                            setError(undefined);
+                        }}
+                    >
+                        ×
+                    </button>
                 </div>
             ) : null}
 
-            <div className="layout">
-                <aside className="sidebar">
-                    <ProfilePanel
-                        key={profileRevision}
-                        profile={profile ?? blankProfile}
-                        saving={savingProfile}
-                        onSave={(next) => void saveProfile(next)}
-                        onReset={() => void resetProfile()}
+            <div className="columns">
+                {panel === undefined ? null : (
+                    <button
+                        type="button"
+                        className="backdrop"
+                        aria-label="Close panel"
+                        onClick={() => {
+                            setPanel(undefined);
+                        }}
                     />
-                    <section className="card">
-                        <div className="row between">
-                            <h2>History</h2>
-                            {session ? (
-                                <button
-                                    type="button"
-                                    className="secondary"
-                                    onClick={() => {
-                                        view.current += 1;
-                                        setSession(undefined);
-                                    }}
-                                >
-                                    New session
-                                </button>
-                            ) : null}
-                        </div>
-                        {sessions.length === 0 ? (
-                            <p className="muted small">No past sessions yet.</p>
-                        ) : (
-                            <ul className="history">
-                                {sessions.map((item) => (
-                                    <li
-                                        key={item.id}
-                                        className={item.id === session?.id ? "active" : ""}
-                                    >
-                                        <button
-                                            type="button"
-                                            className="link"
-                                            onClick={() => void openSession(item.id)}
-                                        >
-                                            <span>{item.title}</span>
-                                            <span className="muted small">
-                                                {item.turns} {item.turns === 1 ? "turn" : "turns"} ·{" "}
-                                                {new Date(item.createdAt).toLocaleDateString()}
-                                            </span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="icon"
-                                            aria-label={`Delete ${item.title}`}
-                                            onClick={() => void removeSession(item.id)}
-                                        >
-                                            ×
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
+                )}
+                <aside className={`sidebar sidebar-left${panel === "chats" ? " open" : ""}`}>
+                    <ChatSidebar
+                        sessions={sessions}
+                        activeId={session?.id}
+                        onNew={newChat}
+                        onOpen={(id) => void openSession(id)}
+                        onDelete={(id) => void removeSession(id)}
+                    />
                 </aside>
 
                 <main className="main">
-                    {session ? null : (
-                        <RequestBox
-                            mode="new"
-                            disabled={!signedIn}
+                    {signedIn ? (
+                        <ChatView
+                            key={session?.id ?? "new"}
+                            session={session}
+                            activeProfileLabel={activeProfile?.label}
+                            pendingText={pendingText}
                             busy={busy}
+                            error={submitError}
                             examples={config?.exampleRequests ?? []}
                             onSubmit={submit}
                         />
+                    ) : (
+                        <div className="login-wrap">
+                            <LoginPanel
+                                auth={auth}
+                                pending={loginPending}
+                                onLogin={() => void login()}
+                                onCancel={cancelLogin}
+                            />
+                        </div>
                     )}
-                    <ReportView session={session} disabled={!signedIn} busy={busy} />
-                    {session ? (
-                        <RequestBox
-                            mode="refine"
-                            disabled={!signedIn}
-                            busy={busy}
-                            examples={[]}
-                            onSubmit={submit}
-                        />
-                    ) : null}
                 </main>
+
+                <aside className={`sidebar sidebar-right${panel === "profiles" ? " open" : ""}`}>
+                    <ProfileSidebar
+                        profiles={profiles}
+                        activeId={activeProfileId}
+                        saving={savingProfile}
+                        onActivate={(id) => {
+                            setActiveProfileId(id);
+                            void changeProfiles(() => api.setActiveProfile(id));
+                        }}
+                        onSave={saveProfile}
+                        onDuplicate={(id) => void changeProfiles(() => api.duplicateProfile(id))}
+                        onDelete={(id) => void changeProfiles(() => api.deleteProfile(id))}
+                    />
+                </aside>
             </div>
         </div>
     );

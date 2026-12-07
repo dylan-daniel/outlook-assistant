@@ -6,7 +6,10 @@ import {
     type MailboxResponse,
     mailboxResponseSchema,
     type Profile,
+    type ProfileInput,
     profileSchema,
+    type ProfilesResponse,
+    profilesResponseSchema,
     type Session,
     sessionSchema,
     type SessionSummary,
@@ -88,12 +91,18 @@ export const api = {
     login: (signal: AbortSignal): Promise<AuthStatus> =>
         request("POST", "/auth/login", authStatusSchema, undefined, signal),
     logout: (): Promise<AuthStatus> => request("POST", "/auth/logout", authStatusSchema),
-    profile: (): Promise<Profile> => request("GET", "/profile", profileSchema),
-    saveProfile: (profile: Profile): Promise<Profile> =>
-        request("PUT", "/profile", profileSchema, profile),
-    resetProfile: async (): Promise<Profile> => {
-        await send("DELETE", "/profile");
-        return request("GET", "/profile", profileSchema);
+    profiles: (): Promise<ProfilesResponse> => request("GET", "/profiles", profilesResponseSchema),
+    createProfile: (input: ProfileInput): Promise<Profile> =>
+        request("POST", "/profiles", profileSchema, input),
+    updateProfile: (id: string, input: ProfileInput): Promise<Profile> =>
+        request("PUT", `/profiles/${encodeURIComponent(id)}`, profileSchema, input),
+    duplicateProfile: (id: string): Promise<Profile> =>
+        request("POST", `/profiles/${encodeURIComponent(id)}/duplicate`, profileSchema),
+    deleteProfile: async (id: string): Promise<void> => {
+        await send("DELETE", `/profiles/${encodeURIComponent(id)}`);
+    },
+    setActiveProfile: async (id: string): Promise<void> => {
+        await send("PUT", "/profiles/active", { id });
     },
     mailbox: (): Promise<MailboxResponse> => request("GET", "/mailbox", mailboxResponseSchema),
     sessions: (): Promise<SessionSummary[]> =>
